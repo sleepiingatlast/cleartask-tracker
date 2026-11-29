@@ -57,7 +57,6 @@ export function parseStoredTasks(raw: string | null): LoadResult {
     return { tasks: [], status: "corrupted" };
   }
   const data = parsed.value;
-  }
 
   if (typeof data !== "object" || data === null) return { tasks: [], status: "corrupted" };
   const record = data as Record<string, unknown>;
