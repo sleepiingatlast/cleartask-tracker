@@ -39,3 +39,4 @@ Do not do these things unless I say yes:
 - Never run production deploy commands (like `nitro deploy` or Wrangler deploy).
 - Never run destructive commands like `rm -rf`, `git reset --hard`, `git clean -fd`, or `git push --force`.
 - Never add, remove, or update dependencies in `package.json` or lockfiles without approval.
+- Form submission rules (title ≤60, hours 1–240, tag charset, urgency) live in `src/lib/taskValidator.ts` and run before `createTask`; why: user-specified validator kept as a separate pure module with its own tests.

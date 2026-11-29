@@ -1,7 +1,15 @@
 import { ChevronDown, Plus } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
 
-import { MAX_TAG_LENGTH, MAX_TITLE_LENGTH, PRIORITIES, isPriority, type NewTaskInput } from "@/lib/tasks";
+import { MAX_TAG_LENGTH, PRIORITIES, type NewTaskInput } from "@/lib/tasks";
+import { MAX_HOURS, MIN_HOURS, VALIDATOR_MAX_TITLE, evaluateTaskSubmission, type TaskSubmission, type Urgency } from "@/lib/taskValidator";
+import { cn } from "@/lib/utils";
+
+const URGENCY_BADGE: Record<Urgency, string> = {
+  Urgent: "bg-destructive text-destructive-foreground",
+  Normal: "bg-primary text-primary-foreground",
+  Later: "bg-muted text-muted-foreground",
+};
 
 interface TaskFormProps {
   /** Returns an error message, or null on success. */
@@ -13,18 +21,30 @@ export function TaskForm({ onAdd, disabled = false }: TaskFormProps) {
   const [title, setTitle] = useState("");
   const [priority, setPriority] = useState("");
   const [tag, setTag] = useState("");
+  const [hoursLeft, setHoursLeft] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [submission, setSubmission] = useState<TaskSubmission | null>(null);
   const titleRef = useRef<HTMLInputElement>(null);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const result = onAdd({ title, priority: isPriority(priority) ? priority : undefined, tag });
+    const evaluated = evaluateTaskSubmission({ title, priority, tag, hoursLeft });
+    setSubmission(evaluated);
+    if (evaluated.status === "REJECTED" || !evaluated.value) {
+      setError(evaluated.message);
+      titleRef.current?.focus();
+      return;
+    }
+    const { title: cleanTitle, priority: cleanPriority, tag: cleanTag } = evaluated.value;
+    const result = onAdd({ title: cleanTitle, priority: cleanPriority, tag: cleanTag });
     if (result) {
       setError(result);
+      setSubmission({ status: "REJECTED", code: evaluated.code, urgency: null, message: result });
     } else {
       setTitle("");
       setTag("");
       setPriority("");
+      setHoursLeft("");
       setError(null);
     }
     titleRef.current?.focus();
@@ -43,7 +63,7 @@ export function TaskForm({ onAdd, disabled = false }: TaskFormProps) {
           setTitle(e.target.value);
           if (error) setError(null);
         }}
-        maxLength={MAX_TITLE_LENGTH}
+        maxLength={VALIDATOR_MAX_TITLE + 1}
         placeholder="What needs doing?"
         autoComplete="off"
         disabled={disabled}
@@ -93,6 +113,24 @@ export function TaskForm({ onAdd, disabled = false }: TaskFormProps) {
           />
         </div>
 
+        <div className="relative col-span-2 sm:w-32">
+          <label htmlFor="task-hours" className="sr-only">
+            Hours left
+          </label>
+          <input
+            id="task-hours"
+            type="number"
+            inputMode="numeric"
+            min={MIN_HOURS}
+            max={MAX_HOURS}
+            value={hoursLeft}
+            onChange={(e) => setHoursLeft(e.target.value)}
+            placeholder="hours left"
+            disabled={disabled}
+            className="h-9 w-full rounded-md border bg-background px-3 font-mono text-xs text-foreground placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring outline-hidden"
+          />
+        </div>
+
         <button
           type="submit"
           disabled={disabled}
@@ -103,10 +141,27 @@ export function TaskForm({ onAdd, disabled = false }: TaskFormProps) {
         </button>
       </div>
 
-      {error && (
-        <p id="task-error" role="alert" className="mt-2 px-1 text-sm text-destructive">
-          {error}
-        </p>
+      {submission && (
+        <div
+          id={submission.status === "REJECTED" ? "task-error" : undefined}
+          role={submission.status === "REJECTED" ? "alert" : "status"}
+          data-testid="submission-banner"
+          className={cn(
+            "mt-3 flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 font-mono text-xs",
+            submission.status === "REJECTED" ? "border-destructive/40 text-destructive" : "text-foreground",
+          )}
+        >
+          <span className="font-semibold">{submission.status}</span>
+          <span aria-hidden>|</span>
+          <span>{submission.code}</span>
+          <span aria-hidden>|</span>
+          <span className="min-w-0 font-sans">{submission.message}</span>
+          {submission.urgency && (
+            <span className={cn("ml-auto rounded-full px-2 py-0.5 uppercase tracking-wide", URGENCY_BADGE[submission.urgency])}>
+              {submission.urgency}
+            </span>
+          )}
+        </div>
       )}
     </form>
   );
